@@ -9,6 +9,7 @@ env:
   BASE: e6b00677ca470da2426cb6e209d6041bed12b12d
   FIX: ecd74c3a07fbb8f1eb55736ec57f89d033ef4549
   T: tests/hermes_cli/test_approval_transport.py
+  HERMES_RUNTIME_DIR: /opt/pm-tools
   SUITES: >-
     tests/hermes_cli/test_plugins.py tests/agent/test_shell_hooks.py tests/agent/test_approval_display_sanitize.py
     tests/gateway/test_background_approval_transport.py tests/tools/test_request_tool_approval.py
@@ -24,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [transport-main, transport-main-new-tests, transport-branch, gateway-branch, check-branch, suites-main, suites-branch, approval-main, approval-branch]
+        what: [gateway-branch, check-branch, check-main]
     steps:
       - uses: actions/checkout@v4
         with: {path: ev}
@@ -38,6 +39,8 @@ jobs:
           git fetch -q --depth 50 --no-tags origin "$BASE"; git update-ref refs/remotes/origin/main "$BASE"
           git fetch -q --depth 55 --no-tags https://github.com/saftall/hermes-agent.git "$FIX"
           git checkout -q -f "$FIX"; git log --format='%h %an %s' origin/main..HEAD
+      - name: Tools outside the home directory
+        run: sudo mkdir -p /opt/pm-tools && sudo chown "$USER" /opt/pm-tools && pipx install uv && pipx install ruff==0.15.22
       - name: just setup
         working-directory: src
         run: just setup > ../setup.log 2>&1 || { tail -40 ../setup.log; exit 1; }
@@ -54,6 +57,7 @@ jobs:
               just test tests/e2e/core/dashboard/test_repro_plugin_approve_transport.py -v > ../out.log 2>&1 || rc=$?
               cat tests/e2e/core/dashboard/repro-facts.json || true ;;
             check-branch) just check > ../out.log 2>&1 || rc=$?; just check-repo-guards > ../guards.log 2>&1 || rc=1; tail -4 ../guards.log ;;
+            check-main) git checkout -q -f "$BASE"; just check > ../out.log 2>&1 || rc=$? ;;
             suites-main) git checkout -q -f "$BASE"; just test $SUITES > ../out.log 2>&1 || rc=$? ;;
             suites-branch) just test $SUITES > ../out.log 2>&1 || rc=$? ;;
             approval-main) git checkout -q -f "$BASE"; just test tests/approval/ > ../out.log 2>&1 || rc=$? ;;
